@@ -9,7 +9,7 @@ Recruiters and campus placement cells still shortlist candidates by reading resu
 - The recruiter uploads a batch of resumes and pastes (or uploads) a job description.
 - Resumes are parsed, cleaned and PII-masked, then split into chunks and embedded using Hugging Face Sentence Transformers.
 - Embeddings are stored in Pinecone and matched against the job description using semantic (cosine) similarity.
-- The top candidates are sent to a Groq-hosted Llama model, which returns a match score, matched and missing skills, and a short evidence-based justification.
+- The top candidates are sent to a language model on Groq, which returns a match score, matched and missing skills, and a short evidence-based justification.
 - The recruiter reviews the ranked shortlist, marks candidate status, and exports the results as CSV.
 
 The system **recommends**; it never auto-rejects a candidate. The final decision always stays with a human recruiter.
@@ -53,10 +53,10 @@ The system **recommends**; it never auto-rejects a candidate. The final decision
 ```
 
 - **Frontend:** Streamlit (single web app with upload, job description input, and results views).
-- **Parsing:** PyPDF for PDF files, python-docx for DOCX files, followed by text cleaning and PII masking.
+- **Parsing:** PyPDF for PDF files, python-docx for DOCX files, followed by text cleaning (ftfy) and PII masking (phonenumbers for phone numbers).
 - **Embeddings:** Hugging Face Sentence Transformers (e.g. `all-MiniLM-L6-v2`, 384-dimensional vectors).
 - **Vector store:** Pinecone serverless index (cosine metric). Each screening session uses its own namespace so batches never mix.
-- **LLM:** Llama-family model served through the Groq API, prompted to return strict JSON.
+- **LLM:** `openai/gpt-oss-20b` through the Groq API, with a strict JSON schema. Groq [shut down its Llama 3.1 and 3.3 models](https://console.groq.com/docs/deprecations) for free accounts in August 2026, so the Llama model named in the SRS is no longer the default. Change it with `GROQ_MODEL`.
 - **Export:** pandas DataFrame to CSV.
 - **Config & secrets:** `.env` locally / `.streamlit/secrets.toml` on deployment (both are git-ignored).
 
@@ -70,9 +70,11 @@ The system **recommends**; it never auto-rejects a candidate. The final decision
 | Resume parsing | PyPDF, python-docx |
 | Embeddings | Hugging Face Sentence Transformers |
 | Vector database | Pinecone |
-| LLM | Groq API (Llama-family model) |
+| LLM | Groq API (`openai/gpt-oss-20b`) |
 | Data handling & export | pandas (CSV) |
-| Testing | pytest |
+| Login | argon2-cffi (password hashing) |
+| Settings | pydantic-settings |
+| Testing | pytest, pytest-cov, Streamlit AppTest |
 | Version control | Git / GitHub |
 
 ## Data Model (high level)
@@ -97,82 +99,109 @@ The Software Design Principles experiments for this project are in `experiments/
 
 | Experiment | Document | Prepared by |
 |---|---|---|
-| Experiment 2 | Problem Identification and Feasibility | Ramit Gupta |
-| Experiment 3 | Requirement Gathering and User Stories | Nitin Kumar |
-| Experiment 4 | Software Requirements Specification (SRS) | Mukul Sharma |
-| Repository setup & README | Project overview and structure | Ishwar Raj Chauhan |
-| Architecture diagrams | DFD, use case, ER and sequence diagrams | Kartik Khandelwal |
+| Experiment 2 | [Problem Identification and Feasibility](experiments/Experiment_2.md) | Ramit Gupta |
+| Experiment 3 | [Requirement Gathering and User Stories](experiments/Experiment_3.md) | Nitin Kumar |
+| Experiment 4 | [Software Requirements Specification (SRS)](experiments/Experiment_4.md) | Mukul Sharma |
+| Experiment 5 | [UML Use Case Modeling](experiments/Experiment_5.md) | Kartik Khandelwal |
+| Experiment 6 | [UML Class Diagram Design](experiments/Experiment_6.md) | Kartik Khandelwal |
+| Experiment 7 | [UML Sequence and Activity Diagrams](experiments/Experiment_7.md) | Kartik Khandelwal |
+| Experiment 8 | [Software Design Principles Report](experiments/Experiment_8.md) | Kartik Khandelwal |
+| Experiment 9 | [Software Architecture and Design Patterns](experiments/Experiment_9.md) | Kartik Khandelwal |
+| Experiment 11 | [Unit, Integration and White Box Testing](experiments/Experiment_11.md) | Kartik Khandelwal |
+| Experiment 13 | [Agile Workflow and Project Management](experiments/Experiment_13.md) | Kartik Khandelwal |
+| Repository setup | Project overview and structure | Ishwar Raj Chauhan |
 
-Each experiment is available in `experiments/` as both Markdown (`.md`, renders on GitHub) and Word (`.docx`, for the lab file) — for example `experiments/Experiment_4.md` and `experiments/Experiment_4.docx`.
+Each experiment is in `experiments/` as Markdown (`.md`, renders on GitHub) and Word (`.docx`, for the lab file).
 
 ## Project Structure
 
 ```text
 2026-27_IT-B_202401100600094/
-├── docs/
-│   └── diagrams/            # SRS analysis model images (DFD, use case, ER, sequence)
-├── experiments/             # Software Design Principles lab experiments (.md + .docx)
-│   ├── Experiment_2.md      # problem identification and feasibility
-│   ├── Experiment_2.docx
-│   ├── Experiment_3.md      # requirement gathering
-│   ├── Experiment_3.docx
-│   ├── Experiment_4.md      # software requirements specification (SRS)
-│   └── Experiment_4.docx
-├── src/                     # application source code
-│   └── resume_screener/     # (planned) parsing/, matching/, ranking/, ui/
-├── test/                    # unit and integration tests (pytest)
-├── main.py                  # uv entry point (placeholder)
-├── pyproject.toml           # project metadata and dependencies
-├── .python-version          # Python 3.13
-├── .env.example             # required environment variables
-├── .gitignore
-└── README.md
+├── src/resume_screener/
+│   ├── app.py               # Streamlit screens
+│   ├── pipeline.py          # runs a screening from start to finish
+│   ├── parsing/             # extract, clean and mask resumes
+│   ├── matching/            # chunking, embeddings, Pinecone, semantic score
+│   ├── ranking/             # Groq evaluation, final score, rank order
+│   ├── auth.py              # recruiter login
+│   ├── config.py            # settings
+│   ├── export.py            # results table and CSV
+│   └── models.py            # shared data classes
+├── test/                    # unit/, integration/ and whitebox/ tests
+├── samples/                 # fictional resumes, job description and relevance labels
+├── scripts/                 # make_samples.py, evaluate.py
+├── experiments/             # lab experiments (.md and .docx)
+├── docs/                    # diagrams and test screenshots
+├── main.py                  # starts the app
+├── pyproject.toml, uv.lock  # dependencies
+└── .env.example             # settings template
 ```
 
 ## Getting Started
 
-### Prerequisites
+### 1. Install
 
-- Python 3.13
-- [uv](https://docs.astral.sh/uv/)
-- Git
-- A Pinecone API key and a Groq API key
-
-### Setup
+You need Git and [uv](https://docs.astral.sh/uv/). uv downloads Python 3.13 if it is missing.
 
 ```bash
 git clone https://github.com/IshwarRajChauhan/2026-27_IT-B_202401100600094.git
 cd 2026-27_IT-B_202401100600094
-
-# Install dependencies into the project environment
 uv sync
-uv add streamlit sentence-transformers pinecone groq pypdf python-docx pandas python-dotenv
-uv add --dev pytest
-
-# Configure secrets
-cp .env.example .env   # then fill in your own keys
 ```
 
-### Run (once the Streamlit app module is added)
+The first install is large because the embedding model needs PyTorch.
+
+### 2. Configure
+
+Copy `.env.example` to `.env`. Then create a password hash and paste the printed line into `.env`:
 
 ```bash
-uv run streamlit run src/resume_screener/app.py
+uv run python -m resume_screener.auth
 ```
 
-Never commit `.env` or `.streamlit/secrets.toml`. Both are already listed in `.gitignore`.
+| Setting | Needed? | Without it |
+|---|---|---|
+| `RECRUITER_USERNAME`, `RECRUITER_PASSWORD_HASH` | Yes | Nobody can log in |
+| `PINECONE_API_KEY` | For the full system | Vectors are kept in memory |
+| `GROQ_API_KEY` | For AI scores and justifications | Candidates are ranked by semantic similarity only |
+
+The Pinecone index is created automatically. Never commit `.env` or `.streamlit/secrets.toml`; both are in `.gitignore`.
+
+### 3. Run
+
+```bash
+uv run main.py
+```
+
+Open http://localhost:8501, log in, and try the files in `samples/`. The first start downloads the embedding model, so it needs an internet connection.
+
+### 4. Test
+
+```bash
+uv run pytest --cov                  # 84 tests, no keys or internet needed
+uv run python scripts/evaluate.py    # ranking quality on the labelled samples
+```
+
+`evaluate.py` uses the real embedding model, and also Pinecone and Groq when their keys are set.
+
+## Known Limits
+
+- **Groq limits:** Groq's [published limits](https://console.groq.com/docs/rate-limits) for the default model are 10 requests a minute and 100 a day. Ten candidates can therefore take a few minutes, and about ten full screenings a day are possible.
+- **Masking:** emails, phone numbers, links and the name at the top of a resume are masked. Names elsewhere, postal addresses and dates of birth are not.
+- **Scanned resumes** cannot be read. They are marked Parse Failed for manual review.
+- **Language:** English only.
 
 ## Branching Strategy
 
-- `main`: stable, reviewed work only
-- `dev`: integration branch for application code
-- `feature/<module>-<short-description>`: one branch per coding task, e.g. `feature/parsing-pii-masking` (PR into `dev`)
-- `experiment-<n>-<short-name>`: one branch per lab experiment, e.g. `experiment-3-requirements` (PR into `main`)
+- `master`: stable, reviewed work only
+- `feature/<module>-<short-description>`: one branch per coding task, e.g. `feature/parsing-pii-masking` (PR into `master`)
+- `experiment-<n>-<short-name>`: one branch per lab experiment, e.g. `experiment-3-requirements` (PR into `master`)
 
 Each member commits from their own GitHub account. Every PR needs at least one review from another team member before merging.
 
 ## Responsible AI
 
-- PII such as email addresses, phone numbers and profile links is masked before any text is sent to the LLM.
+- Email addresses, phone numbers, profile links and the name at the top of a resume are masked before any text is sent to the LLM.
 - The LLM is instructed to evaluate only job-relevant evidence and to ignore protected attributes (gender, age, religion, caste, marital status, photo, etc.).
 - Every score comes with a justification, so recruiters can see *why* a candidate was ranked.
 - The system only recommends. It never rejects a candidate automatically.
@@ -183,13 +212,13 @@ Each member commits from their own GitHub account. Every PR needs at least one r
 - [x] Experiment 2: Problem identification and feasibility
 - [x] Experiment 3: Requirement gathering and user stories
 - [x] Experiment 4: Software Requirements Specification (SRS)
-- [ ] Resume parsing and PII masking module
-- [ ] Embedding and Pinecone matching module
-- [ ] LLM ranking and justification module
-- [ ] Streamlit UI and CSV export
-- [ ] Testing and evaluation
+- [x] Experiments 5, 6, 7, 8, 9, 11 and 13
+- [x] Resume parsing and PII masking module
+- [x] Embedding and Pinecone matching module
+- [x] LLM ranking and justification module
+- [x] Streamlit UI and CSV export
+- [x] Automated tests (84 tests, 92% coverage)
+- [ ] Review of each module by its owner
+- [ ] Run with real Pinecone and Groq accounts
+- [ ] Ranking evaluation with the real models
 - [ ] Deployment
-
-## License
-
-To be decided by the team (e.g., MIT).
