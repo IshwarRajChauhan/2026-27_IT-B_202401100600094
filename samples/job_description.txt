@@ -1,0 +1,18 @@
+Backend Developer (Python)
+
+We are looking for a backend developer to build and maintain the services behind our logistics platform. You will
+design REST APIs in Python, work with a relational database and help keep our services reliable in production.
+
+Required skills
+- Strong Python programming and experience with FastAPI, Django or Flask
+- Designing and documenting REST APIs
+- SQL and relational databases such as PostgreSQL or MySQL
+- Writing automated tests
+- Git and code review
+
+Preferred skills
+- Docker and deployment on AWS or another cloud platform
+- Caching or message queues such as Redis or RabbitMQ
+- Continuous integration pipelines
+
+The role suits someone with one to three years of experience, or a graduate with solid project work.
